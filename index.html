@@ -58,6 +58,10 @@
       body {
         margin: 0;
         font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+        /* Respaldo sin variables: si el navegador es viejo y no entiende
+           var(), la página igual se ve con fondo y texto legibles */
+        background: #eef3f6;
+        color: #0d1b24;
         background: var(--bg);
         color: var(--ink);
         line-height: 1.5;
@@ -197,6 +201,7 @@
         </div>
         <p class="status-line" id="statusLine">Jarvis está en línea</p>
         <p class="status-sub" id="statusSub">Dime qué necesitas, <strong>Marvin</strong>. Puedo anotar cumpleaños, recordatorios y notas, y ya vengo cargado con tus datos y los de Sibaja Tech.</p>
+        <noscript><p class="status-sub"><strong>Este navegador tiene JavaScript desactivado o bloqueado:</strong> Jarvis necesita JavaScript para funcionar. Actívalo o abre el enlace en Chrome.</p></noscript>
       </section>
 
       <div class="alarm-banner" id="alarmBanner" role="alert"></div>
@@ -208,7 +213,11 @@
           <button class="btn ghost" id="btnHelp" type="button">¿Qué sabes hacer?</button>
         </div>
         <div class="panel-body">
-          <div class="chat-log" id="chatLog" aria-live="polite"></div>
+          <div class="chat-log" id="chatLog" aria-live="polite">
+            <!-- Saludo ya escrito en el HTML: se ve aunque JavaScript falle.
+                 Al arrancar bien, Jarvis lo reemplaza por el saludo en vivo. -->
+            <div class="msg jarvis" id="staticGreeting"><span class="who">Jarvis</span>En línea, Marvin. Soy tu Jarvis, versión 1. Ya vengo cargado con tus datos y los de Sibaja Tech. Dime “anota cumpleaños de… el…” y lo guardo con su aviso, o toca el micrófono y háblame.</div>
+          </div>
 
           <div class="quick-row" id="quickRow">
             <button class="chip" type="button" data-cmd="¿Qué cumpleaños tengo anotados?">🎂 Mis cumpleaños</button>
@@ -224,7 +233,7 @@
             <button class="btn" type="submit">Enviar</button>
           </form>
           <div class="toggles">
-            <label><input type="checkbox" id="chkVoice" checked /> Jarvis responde con voz</label>
+            <label><input type="checkbox" id="chkVoice" /> Jarvis responde con voz (actívala solo si tu celular la soporta bien)</label>
             <label><input type="checkbox" id="chkAlarm" checked /> Avisarme aquí cuando llegue la hora</label>
           </div>
         </div>
@@ -234,20 +243,20 @@
         <!-- Cumpleaños -->
         <section class="panel" aria-label="Cumpleaños anotados">
           <div class="panel-head"><h2>🎂 Cumpleaños</h2><span class="fine" id="bdayCount"></span></div>
-          <div class="panel-body" id="bdayList"></div>
+          <div class="panel-body" id="bdayList"><p class="empty">Todavía no hay cumpleaños. Dime: “anota cumpleaños de… el…”</p></div>
         </section>
 
         <!-- Recordatorios -->
         <section class="panel" aria-label="Recordatorios">
           <div class="panel-head"><h2>⏰ Recordatorios</h2><span class="fine" id="remCount"></span></div>
-          <div class="panel-body" id="remList"></div>
+          <div class="panel-body" id="remList"><p class="empty">Sin recordatorios. Dime: “recuérdame… el… a las…”</p></div>
         </section>
       </div>
 
       <!-- Notas -->
       <section class="panel" aria-label="Notas">
         <div class="panel-head"><h2>📝 Notas</h2><span class="fine" id="noteCount"></span></div>
-        <div class="panel-body" id="noteList"></div>
+        <div class="panel-body" id="noteList"><p class="empty">Sin notas. Dime: “anota una nota: …”</p></div>
       </section>
 
       <!-- Beta descargable -->
@@ -371,22 +380,62 @@
         return "en " + n + " días";
       }
 
-      /* ================= Voz ================= */
+      /* ================= Voz =================
+         La voz viene APAGADA por defecto y solo suena si Marvin la activa.
+         Cuando suena, el texto se parte en frases cortas (los textos largos
+         traban la síntesis de voz en varios celulares) y un vigilante la
+         destraba sola si el navegador la deja atorada. */
       var voiceOn = function () { return $("chkVoice").checked; };
+      var vozTimer = null, vozKeepAlive = null;
+      function finVoz() {
+        if (vozTimer) { clearTimeout(vozTimer); vozTimer = null; }
+        if (vozKeepAlive) { clearInterval(vozKeepAlive); vozKeepAlive = null; }
+        try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
+        var st = $("stage"); if (st) st.classList.remove("speaking");
+      }
       function hablar(texto) {
         if (!voiceOn() || !("speechSynthesis" in window)) return;
         try {
           speechSynthesis.cancel();
-          var u = new SpeechSynthesisUtterance(texto.replace(/[*_#`>]/g, ""));
-          u.lang = "es-MX"; u.rate = 1.02;
-          var vs = speechSynthesis.getVoices();
-          for (var i = 0; i < vs.length; i++) { if (/^es/i.test(vs[i].lang)) { u.voice = vs[i]; break; } }
-          u.onstart = function () { $("stage").classList.add("speaking"); };
-          u.onend = u.onerror = function () { $("stage").classList.remove("speaking"); };
-          speechSynthesis.speak(u);
-        } catch (e) { /* sin voz disponible */ }
+          var limpio = String(texto).replace(/[*_#`>•]/g, "").trim();
+          if (!limpio) return;
+          /* Partir en frases cortas: un solo texto largo congela la voz en algunos Android */
+          var partes = limpio.match(/[^.!?\n]+[.!?\n]*/g) || [limpio];
+          var cola = [];
+          partes.forEach(function (p) {
+            p = p.trim();
+            while (p.length > 160) { cola.push(p.slice(0, 160)); p = p.slice(160).trim(); }
+            if (p) cola.push(p);
+          });
+          if (!cola.length) return;
+          var vs = [];
+          try { vs = speechSynthesis.getVoices() || []; } catch (e) { vs = []; }
+          var vozEs = null;
+          for (var i = 0; i < vs.length; i++) { if (/^es/i.test(vs[i].lang)) { vozEs = vs[i]; break; } }
+          cola.forEach(function (p, idx) {
+            var u = new SpeechSynthesisUtterance(p);
+            u.lang = "es-MX"; u.rate = 1.02;
+            if (vozEs) u.voice = vozEs;
+            if (idx === 0) u.onstart = function () { $("stage").classList.add("speaking"); };
+            if (idx === cola.length - 1) { u.onend = finVoz; u.onerror = finVoz; }
+            speechSynthesis.speak(u);
+          });
+          /* Vigilante 1: si la voz se atora y nunca termina, la corto sola */
+          var estimado = Math.min(60000, 4000 + limpio.length * 120);
+          vozTimer = setTimeout(finVoz, estimado);
+          /* Vigilante 2: Chrome a veces pausa la voz solo; la reanudo mientras habla */
+          vozKeepAlive = setInterval(function () {
+            try {
+              if (speechSynthesis.speaking) speechSynthesis.resume();
+              else finVoz();
+            } catch (e) { finVoz(); }
+          }, 5000);
+        } catch (e) { finVoz(); }
       }
-      if ("speechSynthesis" in window) speechSynthesis.getVoices();
+      /* Si el usuario apaga la voz a media frase, se corta al momento */
+      try {
+        $("chkVoice").addEventListener("change", function () { if (!this.checked) finVoz(); });
+      } catch (e) {}
 
       var recog = null, escuchando = false;
       function toggleMic() {
@@ -625,6 +674,7 @@
       /* ================= Alarmas (con la página abierta) ================= */
       var avisados = {};
       setInterval(function () {
+       try {
         if (!$("chkAlarm").checked) return;
         var now = new Date();
         state.reminders.forEach(function (r) {
@@ -642,6 +692,7 @@
             dispararAviso("🎂 Hoy cumple años " + b.name + ". ¡No olvides felicitarle!");
           }
         });
+       } catch (e) { /* un error en una alarma nunca detiene la página */ }
       }, 20000);
       function dispararAviso(msg) {
         var banner = $("alarmBanner");
@@ -685,22 +736,45 @@
         ev.target.value = "";
       });
 
-      /* ================= Arranque ================= */
-      $("composer").addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var v = $("inputText").value;
-        $("inputText").value = "";
-        procesar(v);
-      });
-      $("btnMic").addEventListener("click", toggleMic);
-      $("btnHelp").addEventListener("click", mostrarAyuda);
-      $("quickRow").addEventListener("click", function (ev) {
-        var b = ev.target.closest("[data-cmd]");
-        if (b) procesar(b.getAttribute("data-cmd"));
-      });
-
-      render();
-      addMsg("jarvis", "En línea, Marvin. Soy tu Jarvis, versión 1. Ya vengo cargado con tus datos y los de Sibaja Tech. Dime “anota cumpleaños de… el…” y lo guardo con su aviso, o toca el micrófono y háblame.");
+      /* ================= Arranque (protegido) =================
+         Cada parte arranca por separado: si algo falla en un navegador,
+         el resto de Jarvis sigue funcionando y el aviso queda visible. */
+      try {
+        $("composer").addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var v = $("inputText").value;
+          $("inputText").value = "";
+          procesar(v);
+        });
+        $("btnMic").addEventListener("click", toggleMic);
+        $("btnHelp").addEventListener("click", mostrarAyuda);
+        $("quickRow").addEventListener("click", function (ev) {
+          var b = ev.target.closest("[data-cmd]");
+          if (b) procesar(b.getAttribute("data-cmd"));
+        });
+      } catch (e) { /* los controles se reintentan abajo con el saludo */ }
+      try { render(); } catch (e) {}
+      try {
+        var sg = $("staticGreeting");
+        if (sg && sg.parentNode) sg.parentNode.removeChild(sg);
+        addMsg("jarvis", "En línea, Marvin. Soy tu Jarvis, versión 1. Ya vengo cargado con tus datos y los de Sibaja Tech. Dime “anota cumpleaños de… el…” y lo guardo con su aviso, o toca el micrófono y háblame.");
+      } catch (e) {
+        var sl = $("statusLine");
+        if (sl) sl.textContent = "Jarvis cargó con un problema. Recarga la página.";
+      }
+      window.__jarvisReady = true;
+    </script>
+    <script>
+      /* Vigilante de arranque: si el script principal no corrió en 5 segundos
+         (navegador muy viejo, JavaScript bloqueado, archivo incompleto),
+         la página lo dice en voz alta en vez de quedarse muda. */
+      setTimeout(function () {
+        if (window.__jarvisReady) return;
+        var sl = document.getElementById("statusLine");
+        var ss = document.getElementById("statusSub");
+        if (sl) sl.textContent = "Jarvis no pudo arrancar en este navegador";
+        if (ss) ss.innerHTML = "La página sí cargó, pero el programa de Jarvis no corrió. Prueba así: <strong>abre el enlace en Chrome actualizado</strong> (no dentro de WhatsApp ni de otra app) y recarga. Si sigue igual, descarga de nuevo el archivo completo.";
+      }, 5000);
     </script>
   </body>
 </html>
