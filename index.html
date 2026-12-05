@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Jarvis</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+
+      :root {
+        --bg: #eef3f6;
+        --bg-2: #e2ebef;
+        --panel: #ffffff;
+        --panel-2: #f4f8fa;
+        --ink: #0d1b24;
+        --ink-soft: #43586a;
+        --line: #c9d8e0;
+        --accent: #0e7c9c;
+        --accent-strong: #0a5f78;
+        --accent-soft: rgba(14, 124, 156, .12);
+        --ring-glow: rgba(14, 124, 156, .35);
+        --ok: #1c7c4d;
+        --warn: #a35b00;
+        --danger: #b3261e;
+        --bubble-me: #0e7c9c;
+        --bubble-me-ink: #ffffff;
+        --bubble-jarvis: #ffffff;
+        --shadow: 0 10px 30px rgba(13, 40, 56, .10);
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #050d14;
+          --bg-2: #081520;
+          --panel: #0a1a26;
+          --panel-2: #0d2233;
+          --ink: #e6f4fa;
+          --ink-soft: #93aec0;
+          --line: #1d3a4d;
+          --accent: #38c6e8;
+          --accent-strong: #7adcff;
+          --accent-soft: rgba(56, 198, 232, .12);
+          --ring-glow: rgba(56, 198, 232, .45);
+          --ok: #4ade80;
+          --warn: #fbbf24;
+          --danger: #f87171;
+          --bubble-me: #0e5f78;
+          --bubble-me-ink: #eaf7fc;
+          --bubble-jarvis: #0d2233;
+          --shadow: 0 10px 30px rgba(0, 0, 0, .45);
+        }
+      }
+
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      .wrap { max-width: 880px; margin: 0 auto; padding: 16px 16px 48px; }
+
+      /* ---------- Reactor / estado ---------- */
+      .stage {
+        display: flex; flex-direction: column; align-items: center;
+        padding: 26px 16px 8px; text-align: center;
+      }
+      .orb-wrap { position: relative; width: 168px; height: 168px; }
+      .orb-wrap svg { width: 100%; height: 100%; display: block; }
+      .ring-outer { transform-origin: 100px 100px; animation: spin 26s linear infinite; }
+      .ring-mid { transform-origin: 100px 100px; animation: spin-rev 16s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes spin-rev { to { transform: rotate(-360deg); } }
+      .orb-core { fill: var(--accent); opacity: .9; }
+      .orb-halo { fill: var(--accent); opacity: .14; }
+      .stage.listening .orb-core { animation: pulse .8s ease-in-out infinite alternate; }
+      .stage.speaking .orb-core { animation: pulse .45s ease-in-out infinite alternate; }
+      @keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .ring-outer, .ring-mid, .orb-core { animation: none !important; }
+        html { scroll-behavior: auto; }
+      }
+      .status-line { margin-top: 14px; font-size: 1.05rem; font-weight: 600; letter-spacing: .02em; }
+      .status-sub { color: var(--ink-soft); font-size: .92rem; max-width: 46ch; }
+      .status-sub strong { color: var(--ink); }
+
+      /* ---------- Paneles ---------- */
+      .panel {
+        background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+        margin-top: 18px; overflow: hidden;
+      }
+      .panel-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel-2);
+      }
+      .panel-head h2 { margin: 0; font-size: 1rem; letter-spacing: .01em; }
+      .panel-body { padding: 14px 16px; }
+
+      /* ---------- Chat ---------- */
+      .chat-log {
+        display: flex; flex-direction: column; gap: 10px;
+        max-height: 46vh; overflow-y: auto; padding: 4px 2px;
+      }
+      .msg { max-width: 86%; padding: 10px 13px; border-radius: 14px; font-size: .97rem; white-space: pre-wrap; word-break: break-word; }
+      .msg.jarvis { align-self: flex-start; background: var(--bubble-jarvis); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+      .msg.me { align-self: flex-end; background: var(--bubble-me); color: var(--bubble-me-ink); border-bottom-right-radius: 4px; }
+      .msg .who { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .65; margin-bottom: 3px; }
+
+      .quick-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .chip {
+        border: 1px solid var(--accent); color: var(--accent-strong);
+        background: var(--accent-soft); border-radius: 999px;
+        padding: 8px 14px; font-size: .88rem; cursor: pointer; min-height: 40px;
+      }
+      .chip:hover { filter: brightness(1.08); }
+
+      .composer { display: flex; gap: 8px; margin-top: 14px; }
+      .composer input[type="text"] {
+        flex: 1; min-width: 0; padding: 11px 14px; font-size: 1rem;
+        border: 1px solid var(--line); border-radius: 10px;
+        background: var(--panel-2); color: var(--ink);
+      }
+      .btn {
+        border: 0; border-radius: 10px; padding: 10px 16px; min-height: 44px;
+        font-size: .95rem; font-weight: 600; cursor: pointer;
+        background: var(--accent); color: #fff;
+      }
+      .btn:hover { filter: brightness(1.08); }
+      .btn.ghost { background: transparent; color: var(--accent-strong); border: 1px solid var(--accent); }
+      .btn.mic { width: 52px; padding: 0; font-size: 1.25rem; flex: none; }
+      .btn.mic.recording { background: var(--danger); animation: pulse .7s ease-in-out infinite alternate; }
+      .toggles { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: .9rem; color: var(--ink-soft); }
+      .toggles label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; min-height: 36px; }
+      .toggles input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+      /* ---------- Listas ---------- */
+      .grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+      @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; gap: 18px; } .grid .panel { margin-top: 18px; } }
+      .item {
+        display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+        padding: 10px 0; border-bottom: 1px dashed var(--line);
+      }
+      .item:last-child { border-bottom: 0; }
+      .item .main { min-width: 0; }
+      .item .name { font-weight: 600; }
+      .item .meta { color: var(--ink-soft); font-size: .88rem; }
+      .item .when { color: var(--accent-strong); font-weight: 600; font-size: .88rem; }
+      .del {
+        flex: none; background: transparent; border: 1px solid var(--line); color: var(--danger);
+        border-radius: 8px; width: 40px; height: 40px; font-size: 1rem; cursor: pointer;
+      }
+      .empty { color: var(--ink-soft); font-size: .93rem; padding: 6px 0; }
+      .alarm-banner {
+        display: none; margin-top: 18px; padding: 14px 16px; border-radius: var(--radius);
+        background: var(--accent-soft); border: 1px solid var(--accent); font-weight: 600;
+      }
+      .alarm-banner.show { display: block; }
+
+      /* ---------- Beta descargable ---------- */
+      .steps { margin: 0; padding-left: 20px; }
+      .steps li { margin: 8px 0; }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+      code { background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; font-size: .9em; }
+      .fine { color: var(--ink-soft); font-size: .88rem; }
+      .toast {
+        position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px);
+        background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 999px;
+        font-size: .92rem; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+        max-width: 92vw; text-align: center; z-index: 50;
+      }
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+
+      <!-- Estado / reactor -->
+      <section class="stage" id="stage" aria-label="Estado de Jarvis">
+        <div class="orb-wrap" aria-hidden="true">
+          <svg viewBox="0 0 200 200">
+            <circle class="orb-halo" cx="100" cy="100" r="88" />
+            <g class="ring-outer" fill="none" stroke="var(--accent)" stroke-width="3">
+              <circle cx="100" cy="100" r="80" stroke-dasharray="60 26 14 26" opacity=".8" />
+            </g>
+            <g class="ring-mid" fill="none" stroke="var(--accent)" stroke-width="5">
+              <circle cx="100" cy="100" r="58" stroke-dasharray="34 18 34 18" opacity=".65" />
+            </g>
+            <circle class="orb-core" cx="100" cy="100" r="34" />
+            <circle cx="100" cy="100" r="34" fill="none" stroke="var(--accent)" stroke-width="2" opacity=".6" />
+          </svg>
+        </div>
+        <p class="status-line" id="statusLine">Jarvis está en línea</p>
+        <p class="status-sub" id="statusSub">Dime qué necesitas, <strong>Marvin</strong>. Puedo anotar cumpleaños, recordatorios y notas, y ya vengo cargado con tus datos y los de Sibaja Tech.</p>
+      </section>
+
+      <div class="alarm-banner" id="alarmBanner" role="alert"></div>
+
+      <!-- Chat -->
+      <section class="panel" aria-label="Conversación con Jarvis">
+        <div class="panel-head">
+          <h2>Conversación</h2>
+          <button class="btn ghost" id="btnHelp" type="button">¿Qué sabes hacer?</button>
+        </div>
+        <div class="panel-body">
+          <div class="chat-log" id="chatLog" aria-live="polite"></div>
+
+          <div class="quick-row" id="quickRow">
+            <button class="chip" type="button" data-cmd="¿Qué cumpleaños tengo anotados?">🎂 Mis cumpleaños</button>
+            <button class="chip" type="button" data-cmd="¿Cuáles son los planes de Sibaja Tech?">💻 Planes Sibaja Tech</button>
+            <button class="chip" type="button" data-cmd="¿Qué hora es?">🕐 ¿Qué hora es?</button>
+            <button class="chip" type="button" data-cmd="Anota cumpleaños de Wendy el 14 de febrero a las 5am">➕ Ejemplo: anotar cumpleaños</button>
+          </div>
+
+          <form class="composer" id="composer">
+            <label class="sr-only" for="inputText">Escríbele a Jarvis</label>
+            <input type="text" id="inputText" placeholder="Ej.: anota cumpleaños de mi hermana el 3 de mayo a las 5am" autocomplete="off" />
+            <button class="btn mic" id="btnMic" type="button" title="Hablar por voz" aria-label="Hablar por voz">🎤</button>
+            <button class="btn" type="submit">Enviar</button>
+          </form>
+          <div class="toggles">
+            <label><input type="checkbox" id="chkVoice" checked /> Jarvis responde con voz</label>
+            <label><input type="checkbox" id="chkAlarm" checked /> Avisarme aquí cuando llegue la hora</label>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid">
+        <!-- Cumpleaños -->
+        <section class="panel" aria-label="Cumpleaños anotados">
+          <div class="panel-head"><h2>🎂 Cumpleaños</h2><span class="fine" id="bdayCount"></span></div>
+          <div class="panel-body" id="bdayList"></div>
+        </section>
+
+        <!-- Recordatorios -->
+        <section class="panel" aria-label="Recordatorios">
+          <div class="panel-head"><h2>⏰ Recordatorios</h2><span class="fine" id="remCount"></span></div>
+          <div class="panel-body" id="remList"></div>
+        </section>
+      </div>
+
+      <!-- Notas -->
+      <section class="panel" aria-label="Notas">
+        <div class="panel-head"><h2>📝 Notas</h2><span class="fine" id="noteCount"></span></div>
+        <div class="panel-body" id="noteList"></div>
+      </section>
+
+      <!-- Beta descargable -->
+      <section class="panel" aria-label="Beta descargable">
+        <div class="panel-head"><h2>📲 Beta descargable (fuera de Play Store)</h2></div>
+        <div class="panel-body">
+          <p>Esta es la <strong>versión 1</strong> de tu Jarvis. Puedes bajarla como archivo y subirla a <strong>GitHub</strong> para abrirla desde cualquier celular, como tus otras páginas:</p>
+          <ol class="steps">
+            <li>Toca <strong>“Descargar Jarvis”</strong> y guarda el archivo <code>jarvis.html</code>.</li>
+            <li>En GitHub crea un repositorio llamado <code>jarvis</code> y sube el archivo (renómbralo a <code>index.html</code>).</li>
+            <li>En el repo ve a <strong>Settings → Pages</strong> y elige la rama <code>main</code>: GitHub te da un link público.</li>
+            <li>Abre ese link en tu celular y elige <strong>“Agregar a pantalla de inicio”</strong>: queda como app, sin pasar por Play Store.</li>
+          </ol>
+          <div class="btn-row">
+            <button class="btn" id="btnDownloadApp" type="button">⬇️ Descargar Jarvis</button>
+            <button class="btn ghost" id="btnDownloadData" type="button">💾 Descargar mi memoria (.txt)</button>
+            <label class="btn ghost" for="fileLoad" style="display:inline-flex;align-items:center;cursor:pointer;">📂 Cargar mi memoria</label>
+            <input type="file" id="fileLoad" accept=".txt,.json" class="sr-only" />
+          </div>
+          <p class="fine">Tu memoria (cumpleaños, recordatorios y notas) vive mientras la página está abierta. Con “Descargar mi memoria” la guardas en un archivo y con “Cargar mi memoria” la recuperas cuando quieras, igual que en tu página de verbos. Y ojo: el aviso suena aquí si la página está abierta a esa hora; el aviso con la página cerrada llega en la versión app.</p>
+        </div>
+      </section>
+
+    </main>
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      "use strict";
+
+      /* ================= Datos con los que Jarvis ya viene cargado ================= */
+      var KNOWLEDGE = {
+        owner: "Marvin Oswaldo Sibaja Hernández",
+        home: "Santa Cruz Xoxocotlán, Oaxaca",
+        business: "Sibaja Tech",
+        whatsapp: "5665359955",
+        hours: "3 a 8 p.m.",
+        plans: [
+          { name: "Mini", price: 399, desc: "Una sola sección, botón de WhatsApp, diseño para celular, código QR y 1 mes de mantenimiento. Sin servidor y sin modificaciones." },
+          { name: "Landing", price: 799, desc: "Una sola sección, botón de WhatsApp, diseño para celular, servidor incluido y 2 meses de mantenimiento." },
+          { name: "Negocio", price: 1499, desc: "Varias secciones (inicio, servicios, galería, ubicación y contacto), botón de WhatsApp, servidor y 4 meses de mantenimiento." },
+          { name: "Tienda", price: 2999, desc: "Catálogo, carrito y pedidos por WhatsApp, servidor y 6 meses de mantenimiento." },
+          { name: "Completo", price: 6999, desc: "Página completa o tienda en línea con diseño personalizado en los colores y logo del cliente, servidor y 12 meses de mantenimiento." }
+        ],
+        maintenance: "Mantenimiento adicional: $199 al mes o $1,999 al año. Cubre cambios de textos, fotos y precios, y revisión general.",
+        payment: "El pago es 50% al inicio y 50% al entregar. El boceto sin compromiso es gratis. El dominio no está incluido: el cliente lo elige y lo compra por su cuenta, con mi asesoría."
+      };
+
+      /* ================= Estado (en memoria, con respaldo en .txt) ================= */
+      var state = { birthdays: [], reminders: [], notes: [] };
+
+      /* ================= Utilidades ================= */
+      var $ = function (id) { return document.getElementById(id); };
+      var MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+      var MESES_CAP = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+
+      function sinAcentos(s) {
+        return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      }
+      function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+      function fmtMoney(n) { return "$" + n.toLocaleString("es-MX") + " MXN"; }
+      function toast(msg) {
+        var t = $("toast"); t.textContent = msg; t.classList.add("show");
+        setTimeout(function () { t.classList.remove("show"); }, 2600);
+      }
+
+      /* Extrae fecha (día/mes) de un texto en español. Devuelve {day, month, year|null, text} */
+      function parseFecha(texto) {
+        var t = " " + sinAcentos(texto) + " ";
+        var m = t.match(/(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{2,4}))?/);
+        if (m) return { day: +m[1], month: +m[2], year: m[3] ? +m[3] : null, raw: m[0].trim() };
+        for (var i = 0; i < 12; i++) {
+          var re = new RegExp("(\\d{1,2})\\s+de\\s+" + MESES[i] + "(?:\\s+de\\s+(\\d{4}))?");
+          var mm = t.match(re);
+          if (mm) return { day: +mm[1], month: i + 1, year: mm[2] ? +mm[2] : null, raw: mm[0].trim() };
+        }
+        if (/\bmanana\b/.test(t)) { var d = new Date(); d.setDate(d.getDate() + 1); return { day: d.getDate(), month: d.getMonth() + 1, year: d.getFullYear(), raw: "mañana" }; }
+        if (/\bhoy\b/.test(t)) { var h = new Date(); return { day: h.getDate(), month: h.getMonth() + 1, year: h.getFullYear(), raw: "hoy" }; }
+        return null;
+      }
+
+      /* Extrae hora: "a las 5am", "5 de la tarde", "17:30". Devuelve {h, m, label} o null */
+      function parseHora(texto) {
+        var t = sinAcentos(texto);
+        var m = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)/);
+        if (m) {
+          var h = +m[1] % 12; if (/p/.test(m[3])) h += 12;
+          return horaObj(h, m[2] ? +m[2] : 0);
+        }
+        m = t.match(/a las\s+(\d{1,2})(?::(\d{2}))?\s*(de la manana|de la tarde|de la noche)?/);
+        if (m) {
+          var hh = +m[1];
+          if (m[3] === "de la tarde" || m[3] === "de la noche") { if (hh < 12) hh += 12; }
+          return horaObj(hh, m[2] ? +m[2] : 0);
+        }
+        m = t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+        if (m) return horaObj(+m[1], +m[2]);
+        return null;
+      }
+      function horaObj(h, m) {
+        var suf = h >= 12 ? "p.m." : "a.m.";
+        var h12 = h % 12; if (h12 === 0) h12 = 12;
+        return { h: h, m: m, label: h12 + ":" + (m < 10 ? "0" + m : m) + " " + suf };
+      }
+      var HORA_DEFECTO = { h: 5, m: 0, label: "5:00 a.m." }; /* como tu ejemplo: avisar a las 5am */
+
+      function fechaProxima(f) {
+        var now = new Date();
+        var y = f.year || now.getFullYear();
+        var d = new Date(y, f.month - 1, f.day);
+        if (!f.year && d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d.setFullYear(y + 1);
+        return d;
+      }
+      function diasPara(date) {
+        var a = new Date(); a.setHours(0, 0, 0, 0);
+        var b = new Date(date); b.setHours(0, 0, 0, 0);
+        return Math.round((b - a) / 86400000);
+      }
+      function textoDias(n) {
+        if (n === 0) return "¡es hoy!";
+        if (n === 1) return "mañana";
+        return "en " + n + " días";
+      }
+
+      /* ================= Voz ================= */
+      var voiceOn = function () { return $("chkVoice").checked; };
+      function hablar(texto) {
+        if (!voiceOn() || !("speechSynthesis" in window)) return;
+        try {
+          speechSynthesis.cancel();
+          var u = new SpeechSynthesisUtterance(texto.replace(/[*_#`>]/g, ""));
+          u.lang = "es-MX"; u.rate = 1.02;
+          var vs = speechSynthesis.getVoices();
+          for (var i = 0; i < vs.length; i++) { if (/^es/i.test(vs[i].lang)) { u.voice = vs[i]; break; } }
+          u.onstart = function () { $("stage").classList.add("speaking"); };
+          u.onend = u.onerror = function () { $("stage").classList.remove("speaking"); };
+          speechSynthesis.speak(u);
+        } catch (e) { /* sin voz disponible */ }
+      }
+      if ("speechSynthesis" in window) speechSynthesis.getVoices();
+
+      var recog = null, escuchando = false;
+      function toggleMic() {
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { toast("Tu navegador no soporta dictado por voz. Abre la página en Chrome."); return; }
+        if (escuchando && recog) { recog.stop(); return; }
+        recog = new SR();
+        recog.lang = "es-MX"; recog.interimResults = false; recog.maxAlternatives = 3;
+        recog.onstart = function () {
+          escuchando = true;
+          $("btnMic").classList.add("recording");
+          $("stage").classList.add("listening");
+          $("statusLine").textContent = "Te escucho, Marvin…";
+        };
+        recog.onresult = function (ev) {
+          var txt = ev.results[0][0].transcript;
+          $("inputText").value = txt;
+          procesar(txt);
+        };
+        recog.onend = recog.onerror = function () {
+          escuchando = false;
+          $("btnMic").classList.remove("recording");
+          $("stage").classList.remove("listening");
+          $("statusLine").textContent = "Jarvis está en línea";
+        };
+        try { recog.start(); } catch (e) { /* ya estaba corriendo */ }
+      }
+
+      /* ================= Chat ================= */
+      function addMsg(quien, texto) {
+        var log = $("chatLog");
+        var div = document.createElement("div");
+        div.className = "msg " + (quien === "me" ? "me" : "jarvis");
+        var who = document.createElement("span"); who.className = "who";
+        who.textContent = quien === "me" ? "Tú" : "Jarvis";
+        div.appendChild(who);
+        div.appendChild(document.createTextNode(texto));
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      }
+      function responder(texto) { addMsg("jarvis", texto); hablar(texto); }
+
+      /* ================= Render de listas ================= */
+      function render() {
+        /* Cumpleaños ordenados por cercanía */
+        var bl = $("bdayList"); bl.innerHTML = "";
+        var ordenados = state.birthdays.slice().sort(function (a, b) { return fechaProxima(a) - fechaProxima(b); });
+        $("bdayCount").textContent = state.birthdays.length ? state.birthdays.length + " anotado(s)" : "";
+        if (!ordenados.length) bl.innerHTML = '<p class="empty">Todavía no hay cumpleaños. Dime: “anota cumpleaños de… el…”</p>';
+        ordenados.forEach(function (b) {
+          var prox = fechaProxima(b), n = diasPara(prox);
+          bl.appendChild(itemRow(
+            "🎂 " + b.name,
+            b.day + " de " + MESES[b.month - 1] + " · aviso a las " + b.time.label,
+            "Siguiente: " + textoDias(n),
+            function () { borrar("birthdays", b.id, "Cumpleaños de " + b.name + " borrado."); }
+          ));
+        });
+
+        var rl = $("remList"); rl.innerHTML = "";
+        var rems = state.reminders.slice().sort(function (a, b) { return new Date(a.when) - new Date(b.when); });
+        $("remCount").textContent = state.reminders.length ? state.reminders.length + " activo(s)" : "";
+        if (!rems.length) rl.innerHTML = '<p class="empty">Sin recordatorios. Dime: “recuérdame… el… a las…”</p>';
+        rems.forEach(function (r) {
+          var d = new Date(r.when);
+          rl.appendChild(itemRow(
+            "⏰ " + r.text,
+            d.getDate() + " de " + MESES[d.getMonth()] + " · " + horaObj(d.getHours(), d.getMinutes()).label,
+            textoDias(diasPara(d)),
+            function () { borrar("reminders", r.id, "Recordatorio borrado."); }
+          ));
+        });
+
+        var nl = $("noteList"); nl.innerHTML = "";
+        $("noteCount").textContent = state.notes.length ? state.notes.length + " nota(s)" : "";
+        if (!state.notes.length) nl.innerHTML = '<p class="empty">Sin notas. Dime: “anota una nota: …”</p>';
+        state.notes.forEach(function (n) {
+          nl.appendChild(itemRow("📝 " + n.text, n.date, "", function () { borrar("notes", n.id, "Nota borrada."); }));
+        });
+      }
+      function itemRow(titulo, meta, when, onDelete) {
+        var row = document.createElement("div"); row.className = "item";
+        var main = document.createElement("div"); main.className = "main";
+        var nm = document.createElement("div"); nm.className = "name"; nm.textContent = titulo;
+        var mt = document.createElement("div"); mt.className = "meta"; mt.textContent = meta;
+        main.appendChild(nm); main.appendChild(mt);
+        if (when) { var w = document.createElement("div"); w.className = "when"; w.textContent = when; main.appendChild(w); }
+        var del = document.createElement("button");
+        del.className = "del"; del.type = "button"; del.textContent = "🗑"; del.title = "Borrar"; del.setAttribute("aria-label", "Borrar " + titulo);
+        del.addEventListener("click", onDelete);
+        row.appendChild(main); row.appendChild(del);
+        return row;
+      }
+      function borrar(tipo, id, msg) {
+        state[tipo] = state[tipo].filter(function (x) { return x.id !== id; });
+        render(); toast(msg);
+      }
+      var nextId = 1;
+      function uid() { return "x" + (nextId++) + Date.now().toString(36); }
+
+      /* ================= Cerebro: entiende órdenes y preguntas ================= */
+      function procesar(textoOriginal) {
+        var texto = textoOriginal.trim();
+        if (!texto) return;
+        addMsg("me", texto);
+        var t = sinAcentos(texto);
+
+        /* --- Anotar cumpleaños --- */
+        if (/cumpleanos/.test(t) && /(anota|agrega|apunta|registra|guard)/.test(t)) {
+          var f = parseFecha(texto);
+          if (!f) { responder("Claro, Marvin. ¿De qué fecha? Dime por ejemplo: “anota cumpleaños de Ana el 12 de marzo”."); return; }
+          var mName = texto.match(/cumplea[ñn]os\s+de\s+(.+)/i);
+          var nombre = mName ? mName[1] : "";
+          nombre = nombre.replace(/\s+el\s+\d.*$/i, "").replace(/\s+\d{1,2}\s+de\s+\w+.*$/i, "").replace(/\s+\d{1,2}\/\d{1,2}.*$/, "").replace(/[:.,]+$/, "").trim();
+          if (!nombre) { responder("¿De quién es el cumpleaños? Dime el nombre y la fecha."); return; }
+          var hora = parseHora(texto) || HORA_DEFECTO;
+          state.birthdays.push({ id: uid(), name: cap(nombre), day: f.day, month: f.month, time: hora });
+          render();
+          var prox = fechaProxima(f);
+          responder("Anotado, Marvin. 🎂 Cumpleaños de " + cap(nombre) + ": " + f.day + " de " + MESES[f.month - 1] + ". Te avisaré a las " + hora.label + " de ese día. El siguiente es " + textoDias(diasPara(prox)) + ".");
+          return;
+        }
+
+        /* --- Recordatorio --- */
+        if (/^(recuerdame|recu[eé]rdame|avisa|avisame|anota un recordatorio|recordatorio)/.test(t) || /recuerdame|avisame/.test(t)) {
+          var f2 = parseFecha(texto);
+          var hora2 = parseHora(texto) || HORA_DEFECTO;
+          var limpio = texto
+            .replace(/^(recu[eé]rdame|av[ií]same|anota un recordatorio|recordatorio)[:\s]*/i, "")
+            .replace(/\s+el\s+\d{1,2}.*$/i, "")
+            .replace(/\s+\d{1,2}\s+de\s+\w+.*$/i, "")
+            .replace(/\s+ma[ñn]ana.*$/i, "")
+            .replace(/\s+a las\s+.*$/i, "")
+            .trim();
+          if (!f2) { responder("Te lo recuerdo, pero dime qué día. Por ejemplo: “recuérdame pagar el internet el 20 de diciembre a las 5pm”."); return; }
+          var when = new Date(f2.year || new Date().getFullYear(), f2.month - 1, f2.day, hora2.h, hora2.m);
+          if (!f2.year && when < new Date()) when.setFullYear(when.getFullYear() + 1);
+          state.reminders.push({ id: uid(), text: cap(limpio || "Recordatorio"), when: when.toISOString() });
+          render();
+          responder("Hecho. ⏰ Te recuerdo “" + cap(limpio || "eso") + "” el " + when.getDate() + " de " + MESES[when.getMonth()] + " a las " + hora2.label + ".");
+          return;
+        }
+
+        /* --- Nota --- */
+        if (/(anota|apunta|guarda).*(nota)|^nota[:\s]/.test(t)) {
+          var nota = texto.replace(/.*nota[:\s]*/i, "").trim();
+          if (!nota) { responder("Dime el texto de la nota: “anota una nota: …”"); return; }
+          var hoy = new Date();
+          state.notes.push({ id: uid(), text: cap(nota), date: hoy.getDate() + " de " + MESES[hoy.getMonth()] + " de " + hoy.getFullYear() });
+          render();
+          responder("Nota guardada, Marvin. 📝");
+          return;
+        }
+
+        /* --- Consultas de cumpleaños --- */
+        if (/cumpleanos/.test(t) && /(que|cu[aá]les|tengo|hay|lista|muestra|ver)/.test(t)) {
+          if (!state.birthdays.length) { responder("Todavía no tienes cumpleaños anotados. Dime “anota cumpleaños de… el…” y lo guardo."); return; }
+          var lista = state.birthdays.slice().sort(function (a, b) { return fechaProxima(a) - fechaProxima(b); }).map(function (b) {
+            return "• " + b.name + " — " + b.day + " de " + MESES[b.month - 1] + " (" + textoDias(diasPara(fechaProxima(b))) + ")";
+          }).join("\n");
+          responder("Estos son tus cumpleaños, Marvin:\n" + lista);
+          return;
+        }
+
+        /* --- Borrar --- */
+        if (/^(borra|elimina|quita)/.test(t)) {
+          var busq = t.replace(/^(borra|elimina|quita)\s+(el\s+|la\s+|los\s+|las\s+)?(cumpleanos|recordatorio|nota)?\s*(de\s+|sobre\s+)?/, "").trim();
+          var pools = [["birthdays", "cumpleaños"], ["reminders", "recordatorio"], ["notes", "nota"]];
+          for (var p = 0; p < pools.length; p++) {
+            var arr = state[pools[p][0]];
+            for (var i = 0; i < arr.length; i++) {
+              var contenido = sinAcentos(arr[i].name || arr[i].text || "");
+              if (busq && contenido.indexOf(busq) !== -1) {
+                var nom = arr[i].name || arr[i].text;
+                state[pools[p][0]].splice(i, 1); render();
+                responder("Borrado: " + pools[p][1] + " “" + nom + "”.");
+                return;
+              }
+            }
+          }
+          responder("No encontré nada con ese nombre para borrar. Revisa las listas de abajo.");
+          return;
+        }
+
+        /* --- Sibaja Tech --- */
+        if (/(plan|precio|cuesta|cuanto)/.test(t) && /(sibaja|tech|pagina|web)/.test(t) || /^.*\bplanes\b/.test(t) && /(sibaja|tech)/.test(t)) {
+          var txt = "Los planes de Sibaja Tech, Marvin:\n" + KNOWLEDGE.plans.map(function (pl) { return "• " + pl.name + " — " + fmtMoney(pl.price) + ": " + pl.desc; }).join("\n") + "\n" + KNOWLEDGE.maintenance + " " + KNOWLEDGE.payment;
+          responder(txt); return;
+        }
+        if (/(mantenimiento)/.test(t)) { responder(KNOWLEDGE.maintenance + " " + KNOWLEDGE.payment); return; }
+        if (/(horario|a que hora|cuando atiendes|atienden)/.test(t)) { responder("El horario de atención de Sibaja Tech es de " + KNOWLEDGE.hours + " El WhatsApp del negocio es " + KNOWLEDGE.whatsapp + "."); return; }
+        if (/(sibaja tech|tu negocio|mi negocio)/.test(t)) {
+          responder("Sibaja Tech es tu empresa de programación, Marvin: páginas web económicas y confiables. Planes desde " + fmtMoney( KNOWLEDGE.plans[0].price) + " hasta " + fmtMoney(KNOWLEDGE.plans[4].price) + ", horario de " + KNOWLEDGE.hours + " y WhatsApp " + KNOWLEDGE.whatsapp + "."); return;
+        }
+
+        /* --- Sobre Marvin --- */
+        if (/(como me llamo|mi nombre|quien soy)/.test(t)) { responder("Eres " + KNOWLEDGE.owner + ", de " + KNOWLEDGE.home + ". Para mí, simplemente Marvin. 😎"); return; }
+        if (/(donde vivo|mi casa|de donde soy)/.test(t)) { responder("Vives en " + KNOWLEDGE.home + ", en la zona metropolitana de Oaxaca."); return; }
+
+        /* --- Hora y fecha --- */
+        if (/(que hora|hora es)/.test(t)) {
+          var ah = new Date();
+          responder("Son las " + horaObj(ah.getHours(), ah.getMinutes()).label + ", Marvin.");
+          return;
+        }
+        if (/(que dia|fecha es|dia es hoy)/.test(t)) {
+          var d2 = new Date();
+          var diasSemana = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+          responder("Hoy es " + diasSemana[d2.getDay()] + " " + d2.getDate() + " de " + MESES[d2.getMonth()] + " de " + d2.getFullYear() + ".");
+          return;
+        }
+
+        /* --- Ayuda --- */
+        if (/(que sabes hacer|ayuda|comandos|que puedes)/.test(t)) { mostrarAyuda(); return; }
+
+        /* --- Saludos y gracias --- */
+        if (/^(hola|buenas|hey|que onda)/.test(t)) { responder("Hola, Marvin. ¿En qué te ayudo? Puedo anotar un cumpleaños, un recordatorio o una nota, o contarte de Sibaja Tech."); return; }
+        if (/(gracias)/.test(t)) { responder("Para eso estoy, Marvin. Cuando gustes."); return; }
+        if (/(chiste)/.test(t)) { responder("¿Por qué los programadores confunden Halloween con Navidad? Porque OCT 31 == DEC 25. 🎃 Es de programadores, como tú."); return; }
+
+        responder("Entendido, Marvin. Todavía estoy en mi primera versión: anoto cumpleaños (“anota cumpleaños de… el…”), recordatorios (“recuérdame… el… a las…”), notas (“anota una nota: …”) y respondo sobre ti y Sibaja Tech. Toca “¿Qué sabes hacer?” para ver todo.");
+      }
+
+      function mostrarAyuda() {
+        responder(
+          "Esto es lo que sé hacer en mi versión 1, Marvin:\n" +
+          "🎂 “Anota cumpleaños de Ana el 12 de marzo a las 5am” — lo guardo y te aviso ese día a esa hora (si no dices hora, a las 5:00 a.m.).\n" +
+          "⏰ “Recuérdame pagar el internet el 20 de diciembre a las 5pm”.\n" +
+          "📝 “Anota una nota: …”.\n" +
+          "🗑 “Borra el cumpleaños de Ana”.\n" +
+          "💻 Pregúntame por los planes, precios y horario de Sibaja Tech, tu nombre, la hora o la fecha.\n" +
+          "🎤 También puedes tocar el micrófono y dictármelo."
+        );
+      }
+
+      /* ================= Alarmas (con la página abierta) ================= */
+      var avisados = {};
+      setInterval(function () {
+        if (!$("chkAlarm").checked) return;
+        var now = new Date();
+        state.reminders.forEach(function (r) {
+          var d = new Date(r.when);
+          if (!avisados[r.id] && Math.abs(now - d) < 60000) {
+            avisados[r.id] = true;
+            dispararAviso("⏰ Recordatorio: " + r.text);
+          }
+        });
+        state.birthdays.forEach(function (b) {
+          var prox = fechaProxima(b);
+          if (prox.getDate() === now.getDate() && prox.getMonth() === now.getMonth() &&
+              now.getHours() === b.time.h && now.getMinutes() === b.time.m && !avisados["b" + b.id + prox.getFullYear()]) {
+            avisados["b" + b.id + prox.getFullYear()] = true;
+            dispararAviso("🎂 Hoy cumple años " + b.name + ". ¡No olvides felicitarle!");
+          }
+        });
+      }, 20000);
+      function dispararAviso(msg) {
+        var banner = $("alarmBanner");
+        banner.textContent = msg; banner.classList.add("show");
+        addMsg("jarvis", msg);
+        hablar(msg);
+        setTimeout(function () { banner.classList.remove("show"); }, 60000);
+      }
+
+      /* ================= Descargas / memoria .txt ================= */
+      function descargar(nombre, contenido, tipo) {
+        var blob = new Blob([contenido], { type: tipo || "text/plain;charset=utf-8" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = nombre;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+      }
+      $("btnDownloadApp").addEventListener("click", function () {
+        var html = "<!doctype html>\n" + document.documentElement.outerHTML;
+        descargar("jarvis.html", html, "text/html;charset=utf-8");
+        toast("Jarvis descargado. Súbelo a GitHub como index.html 📲");
+      });
+      $("btnDownloadData").addEventListener("click", function () {
+        descargar("memoria-jarvis.txt", JSON.stringify(state, null, 2));
+        toast("Tu memoria se descargó en memoria-jarvis.txt 💾");
+      });
+      $("fileLoad").addEventListener("change", function (ev) {
+        var file = ev.target.files[0]; if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var data = JSON.parse(reader.result);
+            state.birthdays = data.birthdays || [];
+            state.reminders = data.reminders || [];
+            state.notes = data.notes || [];
+            render();
+            responder("Memoria cargada, Marvin. Recuperé " + state.birthdays.length + " cumpleaños, " + state.reminders.length + " recordatorios y " + state.notes.length + " notas.");
+          } catch (e) { toast("Ese archivo no es una memoria válida de Jarvis."); }
+        };
+        reader.readAsText(file);
+        ev.target.value = "";
+      });
+
+      /* ================= Arranque ================= */
+      $("composer").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var v = $("inputText").value;
+        $("inputText").value = "";
+        procesar(v);
+      });
+      $("btnMic").addEventListener("click", toggleMic);
+      $("btnHelp").addEventListener("click", mostrarAyuda);
+      $("quickRow").addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-cmd]");
+        if (b) procesar(b.getAttribute("data-cmd"));
+      });
+
+      render();
+      addMsg("jarvis", "En línea, Marvin. Soy tu Jarvis, versión 1. Ya vengo cargado con tus datos y los de Sibaja Tech. Dime “anota cumpleaños de… el…” y lo guardo con su aviso, o toca el micrófono y háblame.");
+    </script>
+  </body>
+</html>
